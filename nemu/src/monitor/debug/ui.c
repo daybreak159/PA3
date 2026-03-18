@@ -36,6 +36,9 @@ static int cmd_c(char* args)
 static int cmd_q(char* args) { return -1; }
 
 static int cmd_help(char* args);
+static int cmd_si(char* args);
+static int cmd_info(char* args);
+static int cmd_x(char* args);
 
 static struct
 {
@@ -46,6 +49,9 @@ static struct
     {"help", "Display informations about all supported commands", cmd_help},
     {"c", "Continue the execution of the program", cmd_c},
     {"q", "Exit NEMU", cmd_q},
+    {"si", "Step N instructions (default N=1)", cmd_si},
+    {"info", "Display program info (info r: registers, info w: watchpoints)", cmd_info},
+    {"x", "Examine memory: x N EXPR", cmd_x},
 
     /* TODO: Add more commands */
 
@@ -76,6 +82,88 @@ static int cmd_help(char* args)
         }
         printf("Unknown command '%s'\n", arg);
     }
+    return 0;
+}
+
+static int cmd_si(char* args)
+{
+    uint64_t n = 1;
+    if (args != NULL)
+    {
+        sscanf(args, "%lu", &n);
+    }
+    cpu_exec(n);
+    return 0;
+}
+
+static int cmd_info(char* args)
+{
+    if (args == NULL)
+    {
+        printf("Usage: info r (registers) or info w (watchpoints)\n");
+        return 0;
+    }
+
+    if (strcmp(args, "r") == 0)
+    {
+        printf("Register states:\n");
+        printf("  eax = 0x%08x\n", cpu.eax);
+        printf("  ecx = 0x%08x\n", cpu.ecx);
+        printf("  edx = 0x%08x\n", cpu.edx);
+        printf("  ebx = 0x%08x\n", cpu.ebx);
+        printf("  esp = 0x%08x\n", cpu.esp);
+        printf("  ebp = 0x%08x\n", cpu.ebp);
+        printf("  esi = 0x%08x\n", cpu.esi);
+        printf("  edi = 0x%08x\n", cpu.edi);
+        printf("  eip = 0x%08x\n", cpu.eip);
+    }
+    else
+    {
+        printf("Unknown info subcommand: %s\n", args);
+    }
+    return 0;
+}
+
+static int cmd_x(char* args)
+{
+    if (args == NULL)
+    {
+        printf("Usage: x N EXPR\n");
+        return 0;
+    }
+
+    int n;
+    char* expr_str = strtok(args, " ");
+    if (expr_str == NULL)
+    {
+        printf("Usage: x N EXPR\n");
+        return 0;
+    }
+
+    sscanf(expr_str, "%d", &n);
+    expr_str = strtok(NULL, "");
+
+    if (expr_str == NULL)
+    {
+        printf("Usage: x N EXPR\n");
+        return 0;
+    }
+
+    bool success;
+    vaddr_t addr = expr(expr_str, &success);
+    if (!success)
+    {
+        printf("Failed to evaluate expression\n");
+        return 0;
+    }
+
+    printf("Memory from 0x%08x:\n", addr);
+    for (int i = 0; i < n; i++)
+    {
+        uint32_t val = vaddr_read(addr + i * 4, 4);
+        printf("0x%08x: 0x%08x\n", addr + i * 4, val);
+    }
+
     return 0;
 }
 
