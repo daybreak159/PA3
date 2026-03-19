@@ -40,6 +40,8 @@ static int cmd_si(char* args);
 static int cmd_info(char* args);
 static int cmd_x(char* args);
 static int cmd_p(char* args);
+static int cmd_w(char* args);
+static int cmd_d(char* args);
 
 static struct
 {
@@ -50,10 +52,15 @@ static struct
     {"help", "Display informations about all supported commands", cmd_help},
     {"c", "Continue the execution of the program", cmd_c},
     {"q", "Exit NEMU", cmd_q},
+    // 2310675: 阶段1 - 基础调试命令
     {"si", "Step N instructions (default N=1)", cmd_si},
     {"info", "Display program info (info r: registers, info w: watchpoints)", cmd_info},
     {"x", "Examine memory: x N EXPR", cmd_x},
+    // 2310675: 阶段2 - 表达式求值
     {"p", "Print expression value", cmd_p},
+    // 2310675: 阶段3 - 监视点
+    {"w", "Set watchpoint: w EXPR", cmd_w},
+    {"d", "Delete watchpoint: d N", cmd_d},
 
     /* TODO: Add more commands */
 
@@ -87,6 +94,7 @@ static int cmd_help(char* args)
     return 0;
 }
 
+// 2310675: 阶段1 - si 命令：单步执行 N 条指令
 static int cmd_si(char* args)
 {
     uint64_t n = 1;
@@ -98,6 +106,7 @@ static int cmd_si(char* args)
     return 0;
 }
 
+// 2310675: 阶段1 - info 命令：打印程序状态
 static int cmd_info(char* args)
 {
     if (args == NULL)
@@ -119,6 +128,11 @@ static int cmd_info(char* args)
         printf("  edi = 0x%08x\n", cpu.edi);
         printf("  eip = 0x%08x\n", cpu.eip);
     }
+    else if (strcmp(args, "w") == 0)
+    {
+        // 2310675: 阶段3 - info w 显示监视点
+        info_watchpoint();
+    }
     else
     {
         printf("Unknown info subcommand: %s\n", args);
@@ -126,6 +140,7 @@ static int cmd_info(char* args)
     return 0;
 }
 
+// 2310675: 阶段1 - x 命令：扫描内存
 static int cmd_x(char* args)
 {
     if (args == NULL)
@@ -169,7 +184,7 @@ static int cmd_x(char* args)
     return 0;
 }
 
-// 2310675: p 命令 - 打印表达式求值结果
+// 2310675: 阶段2 - p 命令：打印表达式求值结果
 static int cmd_p(char* args)
 {
     if (args == NULL)
@@ -188,6 +203,46 @@ static int cmd_p(char* args)
     {
         printf("Failed to evaluate expression\n");
     }
+    return 0;
+}
+
+// 2310675: 阶段3 - w 命令：设置监视点
+static int cmd_w(char* args)
+{
+    if (args == NULL)
+    {
+        printf("Usage: w EXPR\n");
+        return 0;
+    }
+
+    bool success;
+    uint32_t val = expr(args, &success);
+    if (!success)
+    {
+        printf("Failed to evaluate expression\n");
+        return 0;
+    }
+
+    WP* wp = new_wp(args, val);
+    if (wp != NULL)
+    {
+        printf("Watchpoint %d set: %s = 0x%08x\n", wp->NO, wp->expr, wp->value);
+    }
+    return 0;
+}
+
+// 2310675: 阶段3 - d 命令：删除监视点
+static int cmd_d(char* args)
+{
+    if (args == NULL)
+    {
+        printf("Usage: d N\n");
+        return 0;
+    }
+
+    int no;
+    sscanf(args, "%d", &no);
+    free_wp(no);
     return 0;
 }
 

@@ -12,7 +12,7 @@ enum
 {
     TK_NOTYPE = 256,
     TK_EQ,
-    // 2310675: 添加算术运算符 token 类型
+    // 2310675: 阶段2 - 添加算术运算符 token 类型
     TK_ADD,
     TK_SUB,
     TK_MUL,
@@ -46,8 +46,7 @@ static struct rule
      * Pay attention to the precedence level of different rules.
      */
 
-    // 2310675: 规则按优先级从低到高排列（优先级低的在前，匹配时会优先匹配）
-
+    // 2310675: 阶段2 - 规则按优先级从低到高排列（优先级低的在前，匹配时会优先匹配）
     {" +", TK_NOTYPE},                    // spaces (跳过)
     {"==", TK_EQ},                         // equal
     {"!=", TK_NE},                         // not equal
@@ -133,7 +132,7 @@ static bool make_token(char* e)
                  * of tokens, some extra actions should be performed.
                  */
 
-                // 2310675: 记录 token 到 tokens 数组
+                // 2310675: 阶段2 - 记录 token 到 tokens 数组
                 switch (rules[i].token_type)
                 {
                     case TK_NOTYPE: break;  // 空格跳过，不记录
@@ -167,12 +166,12 @@ static bool make_token(char* e)
     return true;
 }
 
-// 2310675: 前向声明
+// 2310675: 阶段2 - 前向声明
 static uint32_t eval_expr(int p, int q, bool* success);
 static uint32_t eval_factor(int p, int q, bool* success);
 static uint32_t eval_term(int p, int q, bool* success);
 
-// 2310675: 检查表达式是否被一对匹配的括号包围
+// 2310675: 阶段2 - 检查表达式是否被一对匹配的括号包围
 static bool check_parentheses(int p, int q)
 {
     if (tokens[p].type != TK_LPAREN || tokens[q].type != TK_RPAREN)
@@ -188,7 +187,7 @@ static bool check_parentheses(int p, int q)
     return count == 0;
 }
 
-// 2310675: 获取寄存器值
+// 2310675: 阶段2 - 获取寄存器值
 static uint32_t get_reg_val(char* reg_name)
 {
     if (strcmp(reg_name, "$eax") == 0) return cpu.eax;
@@ -203,7 +202,7 @@ static uint32_t get_reg_val(char* reg_name)
     return 0;
 }
 
-// 2310675: 解析数字（支持十进制和十六进制）
+// 2310675: 阶段2 - 解析数字（支持十进制和十六进制）
 static uint32_t parse_num(char* str)
 {
     if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X'))
@@ -211,7 +210,7 @@ static uint32_t parse_num(char* str)
     return strtoul(str, NULL, 10);
 }
 
-// 2310675: 求值因子 factor
+// 2310675: 阶段2 - 求值因子 factor
 static uint32_t eval_factor(int p, int q, bool* success)
 {
     *success = true;
@@ -258,7 +257,7 @@ static uint32_t eval_factor(int p, int q, bool* success)
     return 0;
 }
 
-// 2310675: 求值项 term（乘除）
+// 2310675: 阶段2 - 求值项 term（乘除）
 static uint32_t eval_term(int p, int q, bool* success)
 {
     *success = true;
@@ -300,7 +299,7 @@ static uint32_t eval_term(int p, int q, bool* success)
         return val1 / val2;
 }
 
-// 2310675: 求值表达式 expr（加减）
+// 2310675: 阶段2 - 求值表达式 expr（加减）
 static uint32_t eval_expr(int p, int q, bool* success)
 {
     *success = true;
@@ -355,7 +354,7 @@ uint32_t expr(char* e, bool* success)
         return 0;
     }
 
-    // 2310675: 处理指针解引用：把 *num 转换成 TK_DEREF + TK_NUM
+    // 2310675: 阶段2 - 处理指针解引用：把 *num 转换成 TK_DEREF + TK_NUM
     for (int i = 0; i < nr_token - 1; i++)
     {
         if (tokens[i].type == TK_MUL)
@@ -384,8 +383,6 @@ uint32_t expr(char* e, bool* success)
         }
     }
 
-    // 2310675: 递归求值
+    // 2310675: 阶段2 - 递归求值
     return eval_expr(0, nr_token - 1, success);
-
-    return 0;
 }

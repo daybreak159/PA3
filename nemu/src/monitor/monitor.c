@@ -153,7 +153,7 @@ int init_monitor(int argc, char* argv[])
     init_log();
 
     /* Test the implementation of the `CPU_state' structure. */
-    // 2310675: 暂时跳过 reg_test 以测试表达式求值功能
+    // 2310675: 阶段2 - 暂时跳过 reg_test 以测试表达式求值功能
     // reg_test();
 
 #ifdef DIFF_TEST
