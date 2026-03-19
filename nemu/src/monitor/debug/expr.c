@@ -5,11 +5,32 @@
  */
 #include <sys/types.h>
 #include <regex.h>
+#include <stdlib.h>
+#include <string.h>
 
 enum
 {
     TK_NOTYPE = 256,
-    TK_EQ
+    TK_EQ,
+    // 2310675: 添加算术运算符 token 类型
+    TK_ADD,
+    TK_SUB,
+    TK_MUL,
+    TK_DIV,
+    TK_LPAREN,
+    TK_RPAREN,
+    // 2310675: 添加数字 token 类型
+    TK_NUM,
+    // 2310675: 添加寄存器 token 类型
+    TK_REG,
+    // 2310675: 添加指针解引用 token 类型
+    TK_DEREF,
+    // 2310675: 添加关系运算符 token 类型
+    TK_NE,
+    TK_LE,
+    TK_GE,
+    TK_LT,
+    TK_GT
 
     /* TODO: Add more token types */
 
@@ -25,9 +46,26 @@ static struct rule
      * Pay attention to the precedence level of different rules.
      */
 
-    {" +", TK_NOTYPE},  // spaces
-    {"\\+", '+'},       // plus
-    {"==", TK_EQ}       // equal
+    // 2310675: 规则按优先级从低到高排列（优先级低的在前，匹配时会优先匹配）
+
+    {" +", TK_NOTYPE},                    // spaces (跳过)
+    {"==", TK_EQ},                         // equal
+    {"!=", TK_NE},                         // not equal
+    {"<=", TK_LE},                         // less or equal
+    {">=", TK_GE},                         // greater or equal
+    {"<", TK_LT},                          // less than
+    {">", TK_GT},                          // greater than
+    {"\\+", TK_ADD},                       // plus
+    {"-", TK_SUB},                         // minus
+    {"\\*", TK_MUL},                       // multiply (also pointer dereference)
+    {"/", TK_DIV},                         // divide
+    {"\\(", TK_LPAREN},                    // left parenthesis
+    {"\\)", TK_RPAREN},                    // right parenthesis
+    // 2310675: 数字和寄存器必须在运算符之后匹配，避免冲突
+    {"0x[0-9a-fA-F]+", TK_NUM},            // hexadecimal number
+    {"[0-9]+", TK_NUM},                    // decimal number
+    {"\\$[a-z]+", TK_REG}                  // register
+
 };
 
 #define NR_REGEX (sizeof(rules) / sizeof(rules[0]))
@@ -95,9 +133,24 @@ static bool make_token(char* e)
                  * of tokens, some extra actions should be performed.
                  */
 
+                // 2310675: 记录 token 到 tokens 数组
                 switch (rules[i].token_type)
                 {
-                    default: TODO();
+                    case TK_NOTYPE: break;  // 空格跳过，不记录
+                    case TK_NUM:
+                    case TK_REG:
+                        // 复制匹配的字符串到 token
+                        if (substr_len >= 32) { substr_len = 31; }
+                        strncpy(tokens[nr_token].str, substr_start, substr_len);
+                        tokens[nr_token].str[substr_len] = '\0';
+                        tokens[nr_token].type = rules[i].token_type;
+                        nr_token++;
+                        break;
+                    default:
+                        // 运算符只需要记录类型
+                        tokens[nr_token].type = rules[i].token_type;
+                        nr_token++;
+                        break;
                 }
 
                 break;
@@ -114,6 +167,186 @@ static bool make_token(char* e)
     return true;
 }
 
+// 2310675: 前向声明
+static uint32_t eval_expr(int p, int q, bool* success);
+static uint32_t eval_factor(int p, int q, bool* success);
+static uint32_t eval_term(int p, int q, bool* success);
+
+// 2310675: 检查表达式是否被一对匹配的括号包围
+static bool check_parentheses(int p, int q)
+{
+    if (tokens[p].type != TK_LPAREN || tokens[q].type != TK_RPAREN)
+        return false;
+
+    int count = 0;
+    for (int i = p; i <= q; i++)
+    {
+        if (tokens[i].type == TK_LPAREN) count++;
+        else if (tokens[i].type == TK_RPAREN) count--;
+        if (count == 0 && i < q) return false;
+    }
+    return count == 0;
+}
+
+// 2310675: 获取寄存器值
+static uint32_t get_reg_val(char* reg_name)
+{
+    if (strcmp(reg_name, "$eax") == 0) return cpu.eax;
+    if (strcmp(reg_name, "$ecx") == 0) return cpu.ecx;
+    if (strcmp(reg_name, "$edx") == 0) return cpu.edx;
+    if (strcmp(reg_name, "$ebx") == 0) return cpu.ebx;
+    if (strcmp(reg_name, "$esp") == 0) return cpu.esp;
+    if (strcmp(reg_name, "$ebp") == 0) return cpu.ebp;
+    if (strcmp(reg_name, "$esi") == 0) return cpu.esi;
+    if (strcmp(reg_name, "$edi") == 0) return cpu.edi;
+    if (strcmp(reg_name, "$eip") == 0) return cpu.eip;
+    return 0;
+}
+
+// 2310675: 解析数字（支持十进制和十六进制）
+static uint32_t parse_num(char* str)
+{
+    if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X'))
+        return strtoul(str, NULL, 16);
+    return strtoul(str, NULL, 10);
+}
+
+// 2310675: 求值因子 factor
+static uint32_t eval_factor(int p, int q, bool* success)
+{
+    *success = true;
+
+    if (p > q)
+    {
+        *success = false;
+        return 0;
+    }
+
+    // 只有一个 token
+    if (p == q)
+    {
+        if (tokens[p].type == TK_NUM)
+            return parse_num(tokens[p].str);
+        else if (tokens[p].type == TK_REG)
+            return get_reg_val(tokens[p].str);
+        else
+        {
+            *success = false;
+            return 0;
+        }
+    }
+
+    // 被括号包围
+    if (check_parentheses(p, q))
+        return eval_expr(p + 1, q - 1, success);
+
+    // 指针解引用：* factor
+    if (tokens[p].type == TK_DEREF)
+    {
+        uint32_t addr = eval_factor(p + 1, q, success);
+        if (!*success) return 0;
+        return vaddr_read(addr, 4);
+    }
+
+    // 负号处理（单目负号）
+    if (tokens[p].type == TK_SUB && p == q - 1)
+    {
+        return -eval_factor(p + 1, q, success);
+    }
+
+    *success = false;
+    return 0;
+}
+
+// 2310675: 求值项 term（乘除）
+static uint32_t eval_term(int p, int q, bool* success)
+{
+    *success = true;
+
+    int op_pos = -1;
+    for (int i = q; i >= p; i--)
+    {
+        if (tokens[i].type == TK_MUL || tokens[i].type == TK_DIV)
+        {
+            // 检查是否在括号内
+            int paren_count = 0;
+            bool in_paren = false;
+            for (int j = p; j < i; j++)
+            {
+                if (tokens[j].type == TK_LPAREN) paren_count++;
+                else if (tokens[j].type == TK_RPAREN) paren_count--;
+            }
+            in_paren = (paren_count > 0);
+
+            if (!in_paren)
+            {
+                op_pos = i;
+                break;
+            }
+        }
+    }
+
+    if (op_pos == -1)
+        return eval_factor(p, q, success);
+
+    uint32_t val1 = eval_term(p, op_pos - 1, success);
+    if (!*success) return 0;
+    uint32_t val2 = eval_factor(op_pos + 1, q, success);
+    if (!*success) return 0;
+
+    if (tokens[op_pos].type == TK_MUL)
+        return val1 * val2;
+    else
+        return val1 / val2;
+}
+
+// 2310675: 求值表达式 expr（加减）
+static uint32_t eval_expr(int p, int q, bool* success)
+{
+    *success = true;
+
+    // 检查是否被括号包围
+    if (check_parentheses(p, q))
+        return eval_expr(p + 1, q - 1, success);
+
+    // 找加减运算符
+    int op_pos = -1;
+    for (int i = q; i >= p; i--)
+    {
+        if (tokens[i].type == TK_ADD || tokens[i].type == TK_SUB)
+        {
+            // 检查是否在括号内
+            int paren_count = 0;
+            for (int j = p; j < i; j++)
+            {
+                if (tokens[j].type == TK_LPAREN) paren_count++;
+                else if (tokens[j].type == TK_RPAREN) paren_count--;
+            }
+            if (paren_count == 0)
+            {
+                op_pos = i;
+                break;
+            }
+        }
+    }
+
+    if (op_pos == -1)
+    {
+        // 没有加减，找乘除
+        return eval_term(p, q, success);
+    }
+
+    uint32_t val1 = eval_expr(p, op_pos - 1, success);
+    if (!*success) return 0;
+    uint32_t val2 = eval_term(op_pos + 1, q, success);
+    if (!*success) return 0;
+
+    if (tokens[op_pos].type == TK_ADD)
+        return val1 + val2;
+    else
+        return val1 - val2;
+}
+
 uint32_t expr(char* e, bool* success)
 {
     if (!make_token(e))
@@ -122,8 +355,37 @@ uint32_t expr(char* e, bool* success)
         return 0;
     }
 
-    /* TODO: Insert codes to evaluate the expression. */
-    TODO();
+    // 2310675: 处理指针解引用：把 *num 转换成 TK_DEREF + TK_NUM
+    for (int i = 0; i < nr_token - 1; i++)
+    {
+        if (tokens[i].type == TK_MUL)
+        {
+            // * 后面是数字或寄存器或括号，才是解引用
+            if (tokens[i + 1].type == TK_NUM ||
+                tokens[i + 1].type == TK_REG ||
+                tokens[i + 1].type == TK_LPAREN)
+            {
+                // 前一个 token 不是数字/寄存器/右括号，才是解引用
+                bool is_deref = true;
+                if (i > 0)
+                {
+                    if (tokens[i - 1].type == TK_NUM ||
+                        tokens[i - 1].type == TK_REG ||
+                        tokens[i - 1].type == TK_RPAREN)
+                    {
+                        is_deref = false;
+                    }
+                }
+                if (is_deref)
+                {
+                    tokens[i].type = TK_DEREF;
+                }
+            }
+        }
+    }
+
+    // 2310675: 递归求值
+    return eval_expr(0, nr_token - 1, success);
 
     return 0;
 }

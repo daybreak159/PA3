@@ -39,6 +39,7 @@ static int cmd_help(char* args);
 static int cmd_si(char* args);
 static int cmd_info(char* args);
 static int cmd_x(char* args);
+static int cmd_p(char* args);
 
 static struct
 {
@@ -52,6 +53,7 @@ static struct
     {"si", "Step N instructions (default N=1)", cmd_si},
     {"info", "Display program info (info r: registers, info w: watchpoints)", cmd_info},
     {"x", "Examine memory: x N EXPR", cmd_x},
+    {"p", "Print expression value", cmd_p},
 
     /* TODO: Add more commands */
 
@@ -164,6 +166,28 @@ static int cmd_x(char* args)
         printf("0x%08x: 0x%08x\n", addr + i * 4, val);
     }
 
+    return 0;
+}
+
+// 2310675: p 命令 - 打印表达式求值结果
+static int cmd_p(char* args)
+{
+    if (args == NULL)
+    {
+        printf("Usage: p EXPR\n");
+        return 0;
+    }
+
+    bool success;
+    uint32_t val = expr(args, &success);
+    if (success)
+    {
+        printf("0x%08x\n", val);
+    }
+    else
+    {
+        printf("Failed to evaluate expression\n");
+    }
     return 0;
 }
 
