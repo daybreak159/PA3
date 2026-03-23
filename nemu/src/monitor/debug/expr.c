@@ -25,6 +25,7 @@ enum
     TK_REG,
     // 2310675: 添加指针解引用 token 类型
     TK_DEREF,
+    TK_NEG,
     // 2310675: 添加关系运算符 token 类型
     TK_NE,
     TK_LE,
@@ -254,8 +255,8 @@ static uint32_t eval_factor(int p, int q, bool* success)
         return vaddr_read(addr, 4);
     }
 
-    // 负号处理（单目负号）
-    if (tokens[p].type == TK_SUB && p == q - 1)
+    // 单目运算符
+    if (tokens[p].type == TK_NEG)
     {
         return -eval_factor(p + 1, q, success);
     }
@@ -482,32 +483,24 @@ uint32_t expr(char* e, bool* success)
         return 0;
     }
 
-    // 2310675: 阶段2 - 处理指针解引用：把 *num 转换成 TK_DEREF + TK_NUM
-    for (int i = 0; i < nr_token - 1; i++)
+    for (int i = 0; i < nr_token; i++)
     {
-        if (tokens[i].type == TK_MUL)
+        bool is_unary = (i == 0);
+        if (!is_unary)
         {
-            // * 后面是数字或寄存器或括号，才是解引用
-            if (tokens[i + 1].type == TK_NUM ||
-                tokens[i + 1].type == TK_REG ||
-                tokens[i + 1].type == TK_LPAREN)
-            {
-                // 前一个 token 不是数字/寄存器/右括号，才是解引用
-                bool is_deref = true;
-                if (i > 0)
-                {
-                    if (tokens[i - 1].type == TK_NUM ||
-                        tokens[i - 1].type == TK_REG ||
-                        tokens[i - 1].type == TK_RPAREN)
-                    {
-                        is_deref = false;
-                    }
-                }
-                if (is_deref)
-                {
-                    tokens[i].type = TK_DEREF;
-                }
-            }
+            is_unary = !(tokens[i - 1].type == TK_NUM ||
+                         tokens[i - 1].type == TK_REG ||
+                         tokens[i - 1].type == TK_RPAREN);
+        }
+
+        if (tokens[i].type == TK_MUL && is_unary)
+        {
+            tokens[i].type = TK_DEREF;
+        }
+
+        if (tokens[i].type == TK_SUB && is_unary)
+        {
+            tokens[i].type = TK_NEG;
         }
     }
 
