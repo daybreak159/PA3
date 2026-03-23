@@ -30,7 +30,10 @@ enum
     TK_LE,
     TK_GE,
     TK_LT,
-    TK_GT
+    TK_GT,
+    // 2310675: 添加逻辑运算符 token 类型
+    TK_AND,
+    TK_OR
 
     /* TODO: Add more token types */
 
@@ -47,6 +50,7 @@ static struct rule
      */
 
     // 2310675: 阶段2 - 规则按优先级从低到高排列（优先级低的在前，匹配时会优先匹配）
+    // 注意：逻辑运算符 &&, || 优先级最低，应该最先匹配
     {" +", TK_NOTYPE},                    // spaces (跳过)
     {"==", TK_EQ},                         // equal
     {"!=", TK_NE},                         // not equal
@@ -60,6 +64,9 @@ static struct rule
     {"/", TK_DIV},                         // divide
     {"\\(", TK_LPAREN},                    // left parenthesis
     {"\\)", TK_RPAREN},                    // right parenthesis
+    // 2310675: 添加逻辑运算符（优先级最低，放在最后）
+    {"&&", TK_AND},                        // logical and
+    {"\\|\\|", TK_OR},                      // logical or (需要转义 |)
     // 2310675: 数字和寄存器必须在运算符之后匹配，避免冲突
     {"0x[0-9a-fA-F]+", TK_NUM},            // hexadecimal number
     {"[0-9]+", TK_NUM},                    // decimal number
@@ -299,29 +306,36 @@ static uint32_t eval_term(int p, int q, bool* success)
         return val1 / val2;
 }
 
-// 2310675: 阶段2 - 求值表达式 expr（加减）
-static uint32_t eval_expr(int p, int q, bool* success)
+// 2310675: 阶段2 - 辅助函数：检查是否在括号内
+static bool in_parentheses(int p, int i)
+{
+    int paren_count = 0;
+    for (int j = p; j < i; j++)
+    {
+        if (tokens[j].type == TK_LPAREN) paren_count++;
+        else if (tokens[j].type == TK_RPAREN) paren_count--;
+    }
+    return paren_count > 0;
+}
+
+// 2310675: 阶段2 - 求值关系运算（==, !=, <, >, <=, >=）
+static uint32_t eval_rel(int p, int q, bool* success)
 {
     *success = true;
 
     // 检查是否被括号包围
     if (check_parentheses(p, q))
-        return eval_expr(p + 1, q - 1, success);
+        return eval_rel(p + 1, q - 1, success);
 
-    // 找加减运算符
+    // 找关系运算符
     int op_pos = -1;
     for (int i = q; i >= p; i--)
     {
-        if (tokens[i].type == TK_ADD || tokens[i].type == TK_SUB)
+        if (tokens[i].type == TK_EQ || tokens[i].type == TK_NE ||
+            tokens[i].type == TK_LT || tokens[i].type == TK_GT ||
+            tokens[i].type == TK_LE || tokens[i].type == TK_GE)
         {
-            // 检查是否在括号内
-            int paren_count = 0;
-            for (int j = p; j < i; j++)
-            {
-                if (tokens[j].type == TK_LPAREN) paren_count++;
-                else if (tokens[j].type == TK_RPAREN) paren_count--;
-            }
-            if (paren_count == 0)
+            if (!in_parentheses(p, i))
             {
                 op_pos = i;
                 break;
@@ -331,19 +345,133 @@ static uint32_t eval_expr(int p, int q, bool* success)
 
     if (op_pos == -1)
     {
-        // 没有加减，找乘除
-        return eval_term(p, q, success);
+        // 没有关系运算符，找加减
+        // 找加减运算符
+        int add_pos = -1;
+        for (int i = q; i >= p; i--)
+        {
+            if (tokens[i].type == TK_ADD || tokens[i].type == TK_SUB)
+            {
+                if (!in_parentheses(p, i))
+                {
+                    add_pos = i;
+                    break;
+                }
+            }
+        }
+
+        if (add_pos == -1)
+            return eval_term(p, q, success);
+
+        uint32_t val1 = eval_rel(p, add_pos - 1, success);
+        if (!*success) return 0;
+        uint32_t val2 = eval_term(add_pos + 1, q, success);
+        if (!*success) return 0;
+
+        if (tokens[add_pos].type == TK_ADD)
+            return val1 + val2;
+        else
+            return val1 - val2;
     }
 
-    uint32_t val1 = eval_expr(p, op_pos - 1, success);
+    uint32_t val1 = eval_rel(p, op_pos - 1, success);
     if (!*success) return 0;
-    uint32_t val2 = eval_term(op_pos + 1, q, success);
+    uint32_t val2 = eval_rel(op_pos + 1, q, success);
     if (!*success) return 0;
 
-    if (tokens[op_pos].type == TK_ADD)
-        return val1 + val2;
-    else
-        return val1 - val2;
+    switch (tokens[op_pos].type)
+    {
+        case TK_EQ:  return val1 == val2;
+        case TK_NE:  return val1 != val2;
+        case TK_LT:  return val1 < val2;
+        case TK_GT:  return val1 > val2;
+        case TK_LE:  return val1 <= val2;
+        case TK_GE:  return val1 >= val2;
+        default: *success = false; return 0;
+    }
+}
+
+// 2310675: 阶段2 - 求值逻辑与 (&&)
+static uint32_t eval_logical_and(int p, int q, bool* success)
+{
+    *success = true;
+
+    // 检查是否被括号包围
+    if (check_parentheses(p, q))
+        return eval_logical_and(p + 1, q - 1, success);
+
+    // 找 && 运算符
+    int op_pos = -1;
+    for (int i = q; i >= p; i--)
+    {
+        if (tokens[i].type == TK_AND)
+        {
+            if (!in_parentheses(p, i))
+            {
+                op_pos = i;
+                break;
+            }
+        }
+    }
+
+    if (op_pos == -1)
+    {
+        // 没有 &&，处理关系运算
+        return eval_rel(p, q, success);
+    }
+
+    uint32_t val1 = eval_logical_and(p, op_pos - 1, success);
+    if (!*success) return 0;
+    uint32_t val2 = eval_logical_and(op_pos + 1, q, success);
+    if (!*success) return 0;
+
+    return (val1 && val2);
+}
+
+// 2310675: 阶段2 - 求值逻辑或 (||)
+static uint32_t eval_logical_or(int p, int q, bool* success)
+{
+    *success = true;
+
+    // 检查是否被括号包围
+    if (check_parentheses(p, q))
+        return eval_logical_or(p + 1, q - 1, success);
+
+    // 找 || 运算符
+    int op_pos = -1;
+    for (int i = q; i >= p; i--)
+    {
+        if (tokens[i].type == TK_OR)
+        {
+            if (!in_parentheses(p, i))
+            {
+                op_pos = i;
+                break;
+            }
+        }
+    }
+
+    if (op_pos == -1)
+    {
+        // 没有 ||，处理逻辑与
+        return eval_logical_and(p, q, success);
+    }
+
+    uint32_t val1 = eval_logical_or(p, op_pos - 1, success);
+    if (!*success) return 0;
+    uint32_t val2 = eval_logical_or(op_pos + 1, q, success);
+    if (!*success) return 0;
+
+    return (val1 || val2);
+}
+
+// 2310675: 阶段2 - 求值表达式（顶层入口，处理 ||）
+static uint32_t eval_expr(int p, int q, bool* success)
+{
+    *success = true;
+
+    // 直接调用逻辑或处理
+    return eval_logical_or(p, q, success);
 }
 
 uint32_t expr(char* e, bool* success)
