@@ -114,6 +114,8 @@ static inline void load_img()
 
 static inline void restart()
 {
+    cpu = (CPU_state){0};
+
     /* Set the initial instruction pointer. */
     cpu.eip = ENTRY_START;
 
@@ -153,8 +155,7 @@ int init_monitor(int argc, char* argv[])
     init_log();
 
     /* Test the implementation of the `CPU_state' structure. */
-    // 2310675: 阶段2 - 暂时跳过 reg_test 以测试表达式求值功能
-    // reg_test();
+    reg_test();
 
 #ifdef DIFF_TEST
     /* Fork a child process to perform differential testing. */
