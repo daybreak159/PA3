@@ -14,9 +14,8 @@ void raise_intr(uint8_t NO, vaddr_t ret_addr)
 
     uint32_t offset_low  = vaddr_read(gate_addr, 2);
     uint32_t offset_high = vaddr_read(gate_addr + 6, 2);
-    cpu.eip = (offset_high << 16) | offset_low;
     decoding.is_jmp  = 1;
-    decoding.jmp_eip = cpu.eip;
+    decoding.jmp_eip = (offset_high << 16) | offset_low;
 }
 
 void dev_raise_intr() {}
