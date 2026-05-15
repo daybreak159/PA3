@@ -51,7 +51,7 @@ make_group(gp1, EX(add), EX(or), EX(adc), EX(sbb), EX(and), EX(sub), EX(xor), EX
     make_group(gp5, EX(inc), EX(dec), EX(call_rm), EMPTY, EX(jmp_rm), EMPTY, EX(push), EMPTY)
 
     /* 0x0f 0x01*/
-    make_group(gp7, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY)
+    make_group(gp7, EMPTY, EMPTY, EMPTY, EX(lidt), EMPTY, EMPTY, EMPTY, EMPTY)
 
     /* TODO: Add more instructions!!! */
 
@@ -152,8 +152,8 @@ opcode_entry opcode_table[512] = {
         IDEX(r, pop),
         IDEX(r, pop),
         IDEX(r, pop),
-        /* 0x60 */ EMPTY,
-        EMPTY,
+        /* 0x60 */ EX(pusha),
+        EX(popa),
         EMPTY,
         EMPTY,
         /* 0x64 */ EMPTY,
@@ -261,9 +261,9 @@ opcode_entry opcode_table[512] = {
         EMPTY,
         EMPTY,
         /* 0xcc */ EMPTY,
+        IDEXW(I, int, 1),
         EMPTY,
-        EMPTY,
-        EMPTY,
+        EX(iret),
         /* 0xd0 */ IDEXW(gp2_1_E, gp2, 1),
         IDEX(gp2_1_E, gp2),
         IDEXW(gp2_cl2E, gp2, 1),
