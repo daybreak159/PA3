@@ -8,14 +8,15 @@ make_EHelper(mov)
 
 make_EHelper(push)
 {
-    TODO();
+    rtl_push(&id_dest->val);
 
     print_asm_template1(push);
 }
 
 make_EHelper(pop)
 {
-    TODO();
+    rtl_pop(&t2);
+    operand_write(id_dest, &t2);
 
     print_asm_template1(pop);
 }
@@ -36,23 +37,37 @@ make_EHelper(popa)
 
 make_EHelper(leave)
 {
-    TODO();
+    rtl_mv(&cpu.esp, &cpu.ebp);
+    rtl_pop(&t2);
+    rtl_sr_l(R_EBP, &t2);
 
     print_asm("leave");
 }
 
 make_EHelper(cltd)
 {
-    if (decoding.is_operand_size_16) { TODO(); }
-    else { TODO(); }
+    if (decoding.is_operand_size_16)
+    {
+        reg_w(R_DX) = ((int16_t)reg_w(R_AX) < 0) ? 0xffff : 0x0000;
+    }
+    else
+    {
+        reg_l(R_EDX) = ((int32_t)reg_l(R_EAX) < 0) ? 0xffffffffu : 0x00000000u;
+    }
 
     print_asm(decoding.is_operand_size_16 ? "cwtl" : "cltd");
 }
 
 make_EHelper(cwtl)
 {
-    if (decoding.is_operand_size_16) { TODO(); }
-    else { TODO(); }
+    if (decoding.is_operand_size_16)
+    {
+        reg_w(R_AX) = (uint16_t)(int16_t)(int8_t)reg_b(R_AL);
+    }
+    else
+    {
+        reg_l(R_EAX) = (uint32_t)(int32_t)(int16_t)reg_w(R_AX);
+    }
 
     print_asm(decoding.is_operand_size_16 ? "cbtw" : "cwtl");
 }

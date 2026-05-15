@@ -1,5 +1,6 @@
 #include "monitor/watchpoint.h"
 #include "monitor/expr.h"
+#include <string.h>
 
 #define NR_WP 32
 
@@ -11,8 +12,11 @@ void init_wp_pool()
     int i;
     for (i = 0; i < NR_WP; i++)
     {
-        wp_pool[i].NO   = i;
-        wp_pool[i].next = &wp_pool[i + 1];
+        wp_pool[i].NO         = i;
+        wp_pool[i].next       = &wp_pool[i + 1];
+        wp_pool[i].expr[0]    = '\0';
+        wp_pool[i].last_value = 0;
+        wp_pool[i].hit_count  = 0;
     }
     wp_pool[NR_WP - 1].next = NULL;
 
@@ -20,43 +24,59 @@ void init_wp_pool()
     free_ = wp_pool;
 }
 
-// 2310675: 阶段3 - 从空闲链表中返回一个监视点
-WP* new_wp(char* expr_str, uint32_t value)
+WP* new_wp(char* expr_str, bool* success)
 {
+    uint32_t value;
+
+    if (success == NULL)
+    {
+        return NULL;
+    }
+
+    *success = false;
+
+    if (expr_str == NULL || *expr_str == '\0')
+    {
+        return NULL;
+    }
+
     if (free_ == NULL)
     {
         printf("No free watchpoint available!\n");
         return NULL;
     }
 
+    value = expr(expr_str, success);
+    if (!*success)
+    {
+        return NULL;
+    }
+
     WP* wp = free_;
     free_ = free_->next;
 
-    // 初始化监视点
-    wp->NO = wp->NO;  // 保持序号
-    strncpy(wp->expr, expr_str, 31);
-    wp->expr[31] = '\0';
-    wp->value = value;
-    wp->valid = true;
-    wp->next = NULL;
+    strncpy(wp->expr, expr_str, sizeof(wp->expr) - 1);
+    wp->expr[sizeof(wp->expr) - 1] = '\0';
+    wp->last_value = value;
+    wp->hit_count  = 0;
+    wp->next       = NULL;
 
-    // 加入使用中的链表
-    WP* p = head;
-    if (p == NULL)
+    if (head == NULL)
     {
         head = wp;
     }
     else
     {
+        WP* p = head;
         while (p->next != NULL) p = p->next;
         p->next = wp;
     }
 
+    *success = true;
     return wp;
 }
 
-// 2310675: 阶段3 - 释放监视点
-void free_wp(int no)
+bool free_wp(int no)
 {
     WP* prev = NULL;
     WP* p = head;
@@ -71,20 +91,20 @@ void free_wp(int no)
             else
                 prev->next = p->next;
 
-            // 加入空闲链表
+            p->expr[0]    = '\0';
+            p->last_value = 0;
+            p->hit_count  = 0;
             p->next = free_;
             free_ = p;
-            printf("Watchpoint %d deleted.\n", no);
-            return;
+            return true;
         }
         prev = p;
         p = p->next;
     }
 
-    printf("Watchpoint %d not found.\n", no);
+    return false;
 }
 
-// 2310675: 阶段3 - 打印所有监视点信息
 void info_watchpoint()
 {
     WP* p = head;
@@ -94,50 +114,42 @@ void info_watchpoint()
         return;
     }
 
-    printf("%-5s %-20s %s\n", "Num", "Expression", "Value");
-    printf("------------------------------------------------\n");
+    printf("%-5s %-28s %-12s %s\n", "Num", "Expression", "Value", "Hits");
+    printf("---------------------------------------------------------------\n");
     while (p != NULL)
     {
-        printf("%-5d %-20s 0x%08x\n", p->NO, p->expr, p->value);
+        printf("%-5d %-28s 0x%08x %u\n", p->NO, p->expr, p->last_value, p->hit_count);
         p = p->next;
     }
 }
 
-// 2310675: 阶段3 - 检查监视点是否触发
-// 返回值：如果有监视点触发，返回true；否则返回false
 bool check_watchpoint()
 {
     WP* p = head;
+    bool triggered = false;
+
     while (p != NULL)
     {
-        bool success;
+        bool success = true;
         uint32_t new_val = expr(p->expr, &success);
         if (!success)
         {
-            // 表达式求值失败，跳过
+            printf("Failed to evaluate watchpoint %d: %s\n", p->NO, p->expr);
             p = p->next;
             continue;
         }
 
-        if (p->valid && new_val != p->value)
+        if (new_val != p->last_value)
         {
-            // 值发生变化，触发监视点
-            printf("\n*** Watchpoint %d triggered: %s changed from 0x%08x to 0x%08x ***\n",
-                   p->NO, p->expr, p->value, new_val);
-            p->value = new_val;
-            return true;
-        }
-
-        // 首次设置，记录初始值
-        if (!p->valid)
-        {
-            p->value = new_val;
-            p->valid = true;
+            printf("Watchpoint %d triggered: %s\n", p->NO, p->expr);
+            printf("Old value = 0x%08x (%u)\n", p->last_value, p->last_value);
+            printf("New value = 0x%08x (%u)\n", new_val, new_val);
+            p->last_value = new_val;
+            p->hit_count++;
+            triggered = true;
         }
 
         p = p->next;
     }
-    return false;
+    return triggered;
 }
-
-/* TODO: Implement the functionality of watchpoint */

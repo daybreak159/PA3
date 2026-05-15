@@ -1,8 +1,8 @@
 #include <am.h>
 #include <x86.h>
 
-// Define this macro after serial has been implemented
-// #define HAS_SERIAL
+// Serial is enabled after PA2 IOE support is connected
+#define HAS_SERIAL
 
 #define SERIAL_PORT 0x3f8
 

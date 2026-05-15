@@ -215,18 +215,18 @@ static int cmd_w(char* args)
         return 0;
     }
 
-    bool success;
-    uint32_t val = expr(args, &success);
-    if (!success)
+    bool success = true;
+    WP*  wp      = new_wp(args, &success);
+    if (!success || wp == NULL)
     {
         printf("Failed to evaluate expression\n");
         return 0;
     }
 
-    WP* wp = new_wp(args, val);
     if (wp != NULL)
     {
-        printf("Watchpoint %d set: %s = 0x%08x\n", wp->NO, wp->expr, wp->value);
+        printf("Watchpoint %d: %s\n", wp->NO, wp->expr);
+        printf("Initial value = 0x%08x (%u)\n", wp->last_value, wp->last_value);
     }
     return 0;
 }
@@ -241,8 +241,19 @@ static int cmd_d(char* args)
     }
 
     int no;
-    sscanf(args, "%d", &no);
-    free_wp(no);
+    if (sscanf(args, "%d", &no) != 1)
+    {
+        printf("Usage: d N\n");
+        return 0;
+    }
+
+    if (!free_wp(no))
+    {
+        printf("Watchpoint %d not found.\n", no);
+        return 0;
+    }
+
+    printf("Watchpoint %d deleted.\n", no);
     return 0;
 }
 

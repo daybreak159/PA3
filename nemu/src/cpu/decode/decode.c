@@ -40,7 +40,8 @@ static inline make_DopHelper(SI)
      *
      op->simm = ???
      */
-    TODO();
+    if (op->width == 1) { op->simm = (int8_t)instr_fetch(eip, 1); }
+    else { op->simm = (int32_t)instr_fetch(eip, 4); }
 
     rtl_li(&op->val, op->simm);
 
@@ -257,7 +258,11 @@ make_DHelper(J)
     decoding.jmp_eip = id_dest->simm + *eip;
 }
 
-make_DHelper(push_SI) { decode_op_SI(eip, id_dest, true); }
+make_DHelper(push_SI)
+{
+    id_dest->width = 1;
+    decode_op_SI(eip, id_dest, true);
+}
 
 make_DHelper(in_I2a)
 {
