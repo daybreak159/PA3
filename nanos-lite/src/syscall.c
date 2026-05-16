@@ -1,5 +1,6 @@
 #include "common.h"
 #include "syscall.h"
+#include "memory.h"
 
 _RegSet* do_syscall(_RegSet* r)
 {
@@ -28,6 +29,9 @@ _RegSet* do_syscall(_RegSet* r)
             {
                 a[0] = -1;
             }
+            break;
+        case SYS_brk:
+            a[0] = mm_brk(a[1]);
             break;
         case SYS_exit:
             _halt(a[1]);
