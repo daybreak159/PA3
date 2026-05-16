@@ -110,3 +110,29 @@ make_EHelper(not)
 
     print_asm_template1(not);
 }
+
+make_EHelper(bsr)
+{
+    uint32_t bits = id_src->width * 8;
+    uint32_t mask = (id_src->width == 4 ? 0xffffffffu : ((1u << bits) - 1));
+    uint32_t value = id_src->val & mask;
+
+    if (value == 0)
+    {
+        rtl_li(&t0, 1);
+        rtl_set_ZF(&t0);
+    }
+    else
+    {
+        rtl_li(&t0, 0);
+        rtl_set_ZF(&t0);
+        t2 = bits - 1;
+        while (((value >> t2) & 0x1) == 0)
+        {
+            t2--;
+        }
+        operand_write(id_dest, &t2);
+    }
+
+    print_asm_template2(bsr);
+}
