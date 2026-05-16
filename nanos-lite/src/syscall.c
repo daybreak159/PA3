@@ -14,6 +14,21 @@ _RegSet* do_syscall(_RegSet* r)
         case SYS_none:
             a[0] = 1;
             break;
+        case SYS_write:
+            if (a[1] == 1 || a[1] == 2)
+            {
+                const char* buf = (const char*)a[2];
+                for (uintptr_t i = 0; i < a[3]; i++)
+                {
+                    _putc(buf[i]);
+                }
+                a[0] = a[3];
+            }
+            else
+            {
+                a[0] = -1;
+            }
+            break;
         case SYS_exit:
             _halt(a[1]);
             break;
