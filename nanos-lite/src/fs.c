@@ -75,10 +75,10 @@ size_t fs_read(int fd, void* buf, size_t len)
 {
     Finfo* file = get_file(fd);
 
+    if (fd == FD_EVENTS) { return events_read(buf, len); }
+
     size_t remain = file->size - file->open_offset;
     if (len > remain) { len = remain; }
-
-    if (fd == FD_EVENTS) { return events_read(buf, len); }
 
     if (fd == FD_DISPINFO)
     {

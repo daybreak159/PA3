@@ -4,7 +4,18 @@
 
 static const char* keyname[256] __attribute__((used)) = {[_KEY_NONE] = "NONE", _KEYS(NAME)};
 
-size_t events_read(void* buf, size_t len) { return 0; }
+size_t events_read(void* buf, size_t len)
+{
+    int key = _read_key();
+    if (key != _KEY_NONE)
+    {
+        bool is_keydown = (key & 0x8000) != 0;
+        key &= ~0x8000;
+        return snprintf(buf, len, "k%c %s\n", is_keydown ? 'd' : 'u', keyname[key]);
+    }
+
+    return snprintf(buf, len, "t %lu\n", _uptime());
+}
 
 static char dispinfo[128] __attribute__((used));
 
