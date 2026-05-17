@@ -23,7 +23,7 @@ size_t events_read(void* buf, size_t len)
         }
         else
         {
-            event_len = snprintf(event, sizeof(event), "t %lu\n", _uptime());
+            event_len = snprintf(event, sizeof(event), "t %u\n", (unsigned)_uptime());
         }
         event_pos = 0;
     }
