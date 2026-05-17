@@ -41,6 +41,7 @@ void send_key(uint8_t scancode, bool is_keydown)
     if (nemu_state == NEMU_RUNNING && keymap[scancode] != _KEY_NONE)
     {
         uint32_t am_scancode = keymap[scancode] | (is_keydown ? KEYDOWN_MASK : 0);
+        printf("[kbd-debug] scancode=%u am=%u %s\n", scancode, am_scancode, is_keydown ? "down" : "up");
         key_queue[key_r]     = am_scancode;
         key_r                = (key_r + 1) % KEY_QUEUE_LEN;
     }
