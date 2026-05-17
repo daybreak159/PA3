@@ -6,15 +6,33 @@ static const char* keyname[256] __attribute__((used)) = {[_KEY_NONE] = "NONE", _
 
 size_t events_read(void* buf, size_t len)
 {
-    int key = _read_key();
-    if (key != _KEY_NONE)
+    static char   event[32];
+    static size_t event_len = 0;
+    static size_t event_pos = 0;
+
+    if (len == 0) { return 0; }
+
+    if (event_pos == event_len)
     {
-        bool is_keydown = (key & 0x8000) != 0;
-        key &= ~0x8000;
-        return snprintf(buf, len, "k%c %s\n", is_keydown ? 'd' : 'u', keyname[key]);
+        int key = _read_key();
+        if (key != _KEY_NONE)
+        {
+            bool is_keydown = (key & 0x8000) != 0;
+            key &= ~0x8000;
+            event_len = snprintf(event, sizeof(event), "k%c %s\n", is_keydown ? 'd' : 'u', keyname[key]);
+        }
+        else
+        {
+            event_len = snprintf(event, sizeof(event), "t %lu\n", _uptime());
+        }
+        event_pos = 0;
     }
 
-    return snprintf(buf, len, "t %lu\n", _uptime());
+    size_t nread = event_len - event_pos;
+    if (nread > len) { nread = len; }
+    memcpy(buf, event + event_pos, nread);
+    event_pos += nread;
+    return nread;
 }
 
 static char dispinfo[128] __attribute__((used));
