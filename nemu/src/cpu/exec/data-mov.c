@@ -6,6 +6,16 @@ make_EHelper(mov)
     print_asm_template2(mov);
 }
 
+make_EHelper(movs)
+{
+    rtl_lm(&t2, &cpu.esi, id_dest->width);
+    rtl_sm(&cpu.edi, id_dest->width, &t2);
+    rtl_addi(&cpu.esi, &cpu.esi, id_dest->width);
+    rtl_addi(&cpu.edi, &cpu.edi, id_dest->width);
+
+    print_asm("movs%c", suffix_char(id_dest->width));
+}
+
 make_EHelper(push)
 {
     rtl_push(&id_dest->val);
