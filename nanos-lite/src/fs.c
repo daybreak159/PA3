@@ -32,9 +32,25 @@ static Finfo file_table[] __attribute__((used)) = {
 
 #define NR_FILES (sizeof(file_table) / sizeof(file_table[0]))
 
+size_t events_read(void* buf, size_t len);
+void   dispinfo_read(void* buf, off_t offset, size_t len);
+size_t dispinfo_filesz();
+void   fb_write(const void* buf, off_t offset, size_t len);
+
+static Finfo* get_file(int fd)
+{
+    if (fd < 0 || fd >= (int)NR_FILES)
+    {
+        panic("Invalid fd = %d", fd);
+        __builtin_unreachable();
+    }
+    return &file_table[(size_t)fd];
+}
+
 void init_fs()
 {
-    // TODO: initialize the size of /dev/fb
+    file_table[FD_FB].size       = _screen.width * _screen.height * sizeof(uint32_t);
+    file_table[FD_DISPINFO].size = dispinfo_filesz();
 }
 
 int fs_open(const char* pathname, int flags, int mode)
@@ -57,13 +73,21 @@ int fs_open(const char* pathname, int flags, int mode)
 
 size_t fs_read(int fd, void* buf, size_t len)
 {
-    assert(fd >= 0 && fd < NR_FILES);
-    Finfo* file = &file_table[fd];
-
-    if (fd < FD_NORMAL) { return 0; }
+    Finfo* file = get_file(fd);
 
     size_t remain = file->size - file->open_offset;
     if (len > remain) { len = remain; }
+
+    if (fd == FD_EVENTS) { return events_read(buf, len); }
+
+    if (fd == FD_DISPINFO)
+    {
+        dispinfo_read(buf, file->open_offset, len);
+        file->open_offset += len;
+        return len;
+    }
+
+    if (fd < FD_NORMAL) { return 0; }
 
     void ramdisk_read(void* buf, off_t offset, size_t len);
     ramdisk_read(buf, file->disk_offset + file->open_offset, len);
@@ -73,7 +97,7 @@ size_t fs_read(int fd, void* buf, size_t len)
 
 size_t fs_write(int fd, const void* buf, size_t len)
 {
-    assert(fd >= 0 && fd < NR_FILES);
+    Finfo* file = get_file(fd);
 
     if (fd == FD_STDOUT || fd == FD_STDERR)
     {
@@ -85,11 +109,17 @@ size_t fs_write(int fd, const void* buf, size_t len)
         return len;
     }
 
-    Finfo* file = &file_table[fd];
-    if (fd < FD_NORMAL) { return 0; }
-
     size_t remain = file->size - file->open_offset;
     if (len > remain) { len = remain; }
+
+    if (fd == FD_FB)
+    {
+        fb_write(buf, file->open_offset, len);
+        file->open_offset += len;
+        return len;
+    }
+
+    if (fd < FD_NORMAL) { return 0; }
 
     void ramdisk_write(const void* buf, off_t offset, size_t len);
     ramdisk_write(buf, file->disk_offset + file->open_offset, len);
@@ -99,8 +129,7 @@ size_t fs_write(int fd, const void* buf, size_t len)
 
 off_t fs_lseek(int fd, off_t offset, int whence)
 {
-    assert(fd >= 0 && fd < NR_FILES);
-    Finfo* file = &file_table[fd];
+    Finfo* file = get_file(fd);
 
     off_t new_offset = 0;
     switch (whence)
@@ -118,12 +147,12 @@ off_t fs_lseek(int fd, off_t offset, int whence)
 
 int fs_close(int fd)
 {
-    assert(fd >= 0 && fd < NR_FILES);
+    get_file(fd);
     return 0;
 }
 
 size_t fs_filesz(int fd)
 {
-    assert(fd >= 0 && fd < NR_FILES);
-    return file_table[fd].size;
+    Finfo* file = get_file(fd);
+    return file->size;
 }
