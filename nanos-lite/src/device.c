@@ -19,13 +19,13 @@ size_t events_read(void* buf, size_t len)
         {
             bool is_keydown = (key & 0x8000) != 0;
             key &= ~0x8000;
-            printf("[events-debug] key=%d %s\n", key, is_keydown ? "down" : "up");
-            event_len = snprintf(event, sizeof(event), "k%c %s\n", is_keydown ? 'd' : 'u', keyname[key]);
-            printf("[events-debug] event=\"%s\" len=%u\n", event, (unsigned)event_len);
+            snprintf(event, sizeof(event), "k%c %s\n", is_keydown ? 'd' : 'u', keyname[key]);
+            event_len = strlen(event);
         }
         else
         {
-            event_len = snprintf(event, sizeof(event), "t %u\n", (unsigned)_uptime());
+            snprintf(event, sizeof(event), "t %u\n", (unsigned)_uptime());
+            event_len = strlen(event);
         }
         event_pos = 0;
     }
